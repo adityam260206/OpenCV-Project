@@ -1,0 +1,75 @@
+VISIGESTURE - WINDOWS RUN INSTRUCTIONS
+======================================
+
+PREREQUISITES
+-------------
+1. Node.js 20+ (with npm)
+2. Java 21+ JDK (the Maven wrapper in backend/api uses JAVA_HOME)
+3. (Optional for mobile) Expo Go app on Android/iOS or Android Emulator / iOS Simulator
+4. Internet access for the browser webcam demos (MediaPipe Hands & Face Mesh load from jsDelivr CDN)
+
+
+1. START THE BACKEND (TERMINAL 1 - POWERSHELL)
+----------------------------------------------
+If JAVA_HOME is not set in your system environment, point it to your JDK first (example for JDK 23 or JDK 21):
+
+    cd visigesture\backend\api
+    $env:JAVA_HOME = "C:\Program Files\Java\jdk-23"
+    .\mvnw.cmd spring-boot:run
+
+Optional: override the development-only JWT signing secret before starting:
+
+    $env:JWT_SECRET = "replace-with-a-long-random-32plus-char-secret-key"
+
+Backend listens on: http://localhost:8080
+Health check URL:   http://localhost:8080/hello
+H2 Console URL:     http://localhost:8080/h2-console
+  - JDBC URL: jdbc:h2:mem:visigesture
+  - Username: sa
+  - Password: (empty)
+
+IMPORTANT H2 DATABASE LIMITATION:
+The backend uses an in-memory H2 database. All user accounts are cleared whenever the backend stops or restarts. This is for local development only and is not a production database.
+
+
+2. START THE WEB FRONTEND (TERMINAL 2 - POWERSHELL)
+---------------------------------------------------
+    cd visigesture\frontend\web
+    npm install
+    npm run dev
+
+Web app opens on: http://localhost:5173
+Vite proxies /api/* requests to http://localhost:8080/*.
+
+
+3. RUN AUTOMATED TESTS & CHECKS
+-------------------------------
+Backend unit/integration tests (from visigesture\backend\api):
+
+    $env:JAVA_HOME = "C:\Program Files\Java\jdk-23"
+    .\mvnw.cmd test
+
+Frontend tests, lint, and production build (from visigesture\frontend\web):
+
+    npm test
+    npm run lint
+    npm run build
+
+
+4. START THE MOBILE COMPANION APP (TERMINAL 3 - POWERSHELL)
+-----------------------------------------------------------
+    cd visigesture\mobile
+    npm install
+    npx expo start
+
+Scan the QR code with Expo Go on your phone (or press 'a' for Android emulator / 'w' for web preview).
+Note: Live camera recognition is available only in the web app; mobile is a learning/reference companion.
+
+
+5. CAMERA & BROWSER COMPATIBILITY NOTES
+---------------------------------------
+- Webcam permissions work on http://localhost:5173 (or HTTPS) in modern Chromium/Edge/Firefox browsers.
+- Camera access is requested only after you click "Enable Camera", "Start Lip Tracking Demo", or "Verify with Webcam".
+- Click "Stop Camera" to release the webcam stream immediately.
+- MediaPipe scripts load from https://cdn.jsdelivr.net. If offline or blocked, the UI displays a load error.
+- Text-to-speech uses the browser's built-in Speech Synthesis API; voice availability depends on your OS/browser.

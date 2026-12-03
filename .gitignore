@@ -1,0 +1,26 @@
+# Node / Frontend / Expo
+node_modules/
+dist/
+.expo/
+.expo-check/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Java / Maven / Spring Boot
+target/
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
