@@ -21,6 +21,13 @@ Optional: override the development-only JWT signing secret before starting:
 
     $env:JWT_SECRET = "replace-with-a-long-random-32plus-char-secret-key"
 
+TROUBLESHOOTING - "Unable to establish loopback connection" on startup:
+Java on Windows creates a Unix-domain socket in your TEMP folder; this fails when the
+user/temp path contains spaces. Point it at a simple folder instead:
+
+    mkdir C:\vgtmp -Force
+    .\mvnw.cmd spring-boot:run "-Dspring-boot.run.jvmArguments=-Djdk.net.unixdomain.tmpdir=C:\vgtmp"
+
 Backend listens on: http://localhost:8080
 Health check URL:   http://localhost:8080/hello
 H2 Console URL:     http://localhost:8080/h2-console
