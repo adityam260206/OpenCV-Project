@@ -83,6 +83,8 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
+      // Lets the profile editor refresh the cached user after PUT /users/me
+      setUser,
     }),
     [user, token, loading, login, register, logout]
   );

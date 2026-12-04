@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useThemeSettings } from '../../context/ThemeContext';
-import { classifyStaticHandPose, formatQueueDemo } from '../../utils/gestureClassifier';
+import { loadCustomModel, loadModelMeta } from '../../utils/customModel';
+import { formatQueueDemo } from '../../utils/gestureClassifier';
+import { createRecognitionEngine } from '../../utils/recognitionEngine';
+import { ConversationPanel } from './ConversationPanel';
 import {
   createFaceMeshDetector,
   createHandsDetector,
@@ -18,7 +21,14 @@ export function LiveTranslationSection({ onRecordDetection }) {
   const [cameraState, setCameraState] = useState('idle'); // 'idle' | 'starting' | 'active' | 'error'
   const [errorMessage, setErrorMessage] = useState('');
 
+  // Recognition engine: built-in rules, or the user's own models from the Model Lab
+  const [engineMode, setEngineMode] = useState('rules'); // 'rules' | 'custom'
+  const [customMeta, setCustomMeta] = useState({ static: null, sequence: null });
+  const [engineNotice, setEngineNotice] = useState('');
+  const engineRef = useRef(createRecognitionEngine());
+
   // Hand mode state
+  const [handCount, setHandCount] = useState(0);
   const [handDetected, setHandDetected] = useState(false);
   const [prediction, setPrediction] = useState(null);
   const [queue, setQueue] = useState([]);
@@ -45,6 +55,46 @@ export function LiveTranslationSection({ onRecordDetection }) {
   useEffect(() => {
     autoSpeakRef.current = autoSpeak;
   }, [autoSpeak]);
+
+  useEffect(() => {
+    Promise.all([loadModelMeta('static'), loadModelMeta('sequence')])
+      .then(([staticMeta, sequenceMeta]) => setCustomMeta({ static: staticMeta, sequence: sequenceMeta }))
+      .catch(() => setCustomMeta({ static: null, sequence: null }));
+  }, []);
+
+  // Swap the recognition engine when the user changes mode
+  useEffect(() => {
+    let cancelled = false;
+    const loaded = [];
+    async function build() {
+      if (engineMode === 'rules') {
+        engineRef.current = createRecognitionEngine();
+        setEngineNotice('');
+        return;
+      }
+      const [staticModel, sequenceModel] = await Promise.all([
+        loadCustomModel('static'),
+        loadCustomModel('sequence'),
+      ]);
+      loaded.push(staticModel, sequenceModel);
+      if (cancelled) return;
+      if (!staticModel && !sequenceModel) {
+        setEngineNotice('No trained model found. Train one in the Model Lab first.');
+        setEngineMode('rules');
+        return;
+      }
+      engineRef.current = createRecognitionEngine({ staticModel, sequenceModel });
+      setEngineNotice(
+        `Using your trained ${[staticModel && 'MLP', sequenceModel && 'LSTM'].filter(Boolean).join(' + ')}` +
+          ' (two-hand HELP and J/Z motion rules stay active).'
+      );
+    }
+    build().catch((err) => !cancelled && setEngineNotice(err?.message || 'Could not load trained model.'));
+    return () => {
+      cancelled = true;
+      loaded.forEach((m) => m?.dispose());
+    };
+  }, [engineMode]);
 
   const stopCamera = useCallback(() => {
     if (rafRef.current) {
@@ -82,6 +132,8 @@ export function LiveTranslationSection({ onRecordDetection }) {
       lastQueuedSign: null,
       lastQueuedAt: 0,
     };
+    engineRef.current?.reset();
+    setHandCount(0);
     setHandDetected(false);
     setFaceDetected(false);
     setPrediction(null);
@@ -120,22 +172,53 @@ export function LiveTranslationSection({ onRecordDetection }) {
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, width, height);
 
-      const landmarks = results?.multiHandLandmarks?.[0];
-      if (!landmarks) {
+      const hands = results?.multiHandLandmarks || [];
+      if (hands.length === 0) {
         setHandDetected(false);
+        setHandCount(0);
         setPrediction(null);
+        engineRef.current.process([]);
         stabilityRef.current.candidate = null;
         stabilityRef.current.count = 0;
         return;
       }
 
       setHandDetected(true);
-      drawHandLandmarks(ctx, landmarks, width, height);
+      setHandCount(hands.length);
+      hands.forEach((lm) => drawHandLandmarks(ctx, lm, width, height));
 
-      const classified = classifyStaticHandPose(landmarks);
-      setPrediction(classified);
-
+      const { frame: classified, event } = engineRef.current.process(hands);
       const st = stabilityRef.current;
+
+      const enqueue = (result) => {
+        const now = Date.now();
+        const cooldownPassed = now - st.lastQueuedAt > SAME_SIGN_COOLDOWN_MS;
+        if (result.sign === st.lastQueuedSign && !cooldownPassed) return;
+        st.lastQueuedSign = result.sign;
+        st.lastQueuedAt = now;
+        st.count = 0;
+
+        setQueue((prev) => [...prev, result.sign]);
+        onRecordDetection?.({
+          id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+          sign: result.sign,
+          heuristicScore: result.heuristicScore,
+          engine: result.engine || 'rules',
+          timestamp: new Date().toLocaleTimeString(),
+        });
+        if (autoSpeakRef.current && isSpeechSupported()) {
+          speakText(result.sign);
+        }
+      };
+
+      // Completed motion / sequence signs are already integrated over time: queue directly
+      if (event) {
+        setPrediction(event);
+        enqueue(event);
+        return;
+      }
+
+      setPrediction(classified);
       if (classified.isKnown) {
         if (st.candidate === classified.sign) {
           st.count += 1;
@@ -143,29 +226,8 @@ export function LiveTranslationSection({ onRecordDetection }) {
           st.candidate = classified.sign;
           st.count = 1;
         }
-
         if (st.count >= STABLE_FRAME_THRESHOLD) {
-          const now = Date.now();
-          const cooldownPassed = now - st.lastQueuedAt > SAME_SIGN_COOLDOWN_MS;
-          const isDifferentSign = classified.sign !== st.lastQueuedSign;
-
-          if (isDifferentSign || cooldownPassed) {
-            st.lastQueuedSign = classified.sign;
-            st.lastQueuedAt = now;
-            st.count = 0;
-
-            setQueue((prev) => [...prev, classified.sign]);
-            onRecordDetection?.({
-              id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
-              sign: classified.sign,
-              heuristicScore: classified.heuristicScore,
-              timestamp: new Date().toLocaleTimeString(),
-            });
-
-            if (autoSpeakRef.current && isSpeechSupported()) {
-              speakText(classified.sign);
-            }
-          }
+          enqueue(classified);
         }
       } else {
         st.candidate = null;
@@ -311,7 +373,7 @@ export function LiveTranslationSection({ onRecordDetection }) {
           className="tab-btn"
           onClick={() => handleModeSwitch('hands')}
         >
-          Hand Gestures (Static Rules)
+          Hand Gestures
         </button>
         <button
           type="button"
@@ -333,7 +395,7 @@ export function LiveTranslationSection({ onRecordDetection }) {
                   Webcam Hand Pose Demo
                 </h2>
                 <span className="badge badge-amber" style={{ marginTop: 6 }}>
-                  Approximate Experimental Classifier
+                  {engineMode === 'custom' ? 'Your Trained Model' : 'Rule-Based Recognizers'}
                 </span>
               </div>
 
@@ -358,6 +420,36 @@ export function LiveTranslationSection({ onRecordDetection }) {
                 )}
               </div>
             </div>
+
+            <div className="engine-row" role="radiogroup" aria-label="Recognition engine">
+              <label>
+                <input
+                  type="radio"
+                  name="engine"
+                  checked={engineMode === 'rules'}
+                  onChange={() => setEngineMode('rules')}
+                />{' '}
+                Built-in rules (22 static + J/Z motion + two-hand HELP)
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="engine"
+                  checked={engineMode === 'custom'}
+                  disabled={!customMeta.static && !customMeta.sequence}
+                  onChange={() => setEngineMode('custom')}
+                />{' '}
+                My trained model
+                {customMeta.static || customMeta.sequence
+                  ? ` (${[...(customMeta.static?.labels || []), ...(customMeta.sequence?.labels || [])].length} signs)`
+                  : ' (train one in the Model Lab)'}
+              </label>
+            </div>
+            {engineNotice && (
+              <div className="notice-box" role="status" style={{ marginBottom: 12, fontSize: '0.85rem' }}>
+                {engineNotice}
+              </div>
+            )}
 
             {errorMessage && (
               <div className="notice-box notice-error" role="alert" style={{ marginBottom: 12 }}>
@@ -385,15 +477,18 @@ export function LiveTranslationSection({ onRecordDetection }) {
                 <span>Status: Camera idle.</span>
               ) : !handDetected ? (
                 <span>
-                  <strong>No hand detected</strong> — center one hand clearly in front of your webcam.
+                  <strong>No hand detected</strong> — center your hand (or both hands for HELP) in front of your webcam.
                 </span>
               ) : prediction?.isKnown ? (
                 <div>
                   <div>
                     <strong>Experimental Prediction:</strong> {prediction.sign}{' '}
                     <span className="badge badge-teal">
-                      Heuristic Score: {prediction.heuristicScore.toFixed(2)}
-                    </span>
+                      {prediction.engine === 'custom-model' ? 'Model softmax' : 'Heuristic Score'}:{' '}
+                      {prediction.heuristicScore.toFixed(2)}
+                    </span>{' '}
+                    <span className="badge">{prediction.engine || 'rules'}</span>
+                    {handCount > 1 && <span className="badge badge-indigo"> 2 hands</span>}
                   </div>
                   <p className="muted" style={{ margin: '6px 0 0', fontSize: '0.86rem' }}>
                     {prediction.description} (Heuristic score reflects rule closeness, not a calibrated AI probability.)
@@ -420,7 +515,8 @@ export function LiveTranslationSection({ onRecordDetection }) {
               </span>
             </div>
             <p className="muted" style={{ fontSize: '0.88rem', marginTop: 6 }}>
-              Hold a supported pose steady for ~6 frames to append it. A cooldown prevents rapid duplicates.
+              Hold a static pose steady for ~6 frames, or trace J/Z in the air, to append it. A
+              cooldown prevents rapid duplicates.
             </p>
 
             <div className="queue-chips" aria-live="polite" aria-label="Queued recognized signs">
@@ -465,12 +561,18 @@ export function LiveTranslationSection({ onRecordDetection }) {
             </div>
 
             <p className="muted" style={{ marginTop: 14, marginBottom: 0, fontSize: '0.84rem' }}>
-              Limit reminder: Motion-based letters (J, Z), facial expressions, and full ASL grammar
-              are not recognized.
+              Limit reminder: E, M, N and T have no built-in rule (train them in the Model Lab);
+              facial grammar and continuous fluent signing are not recognized.
             </p>
           </section>
         </div>
-      ) : (
+      ) : null}
+
+      {mode === 'hands' && (
+        <ConversationPanel queue={queue} onClearQueue={() => setQueue([])} autoSpeak={autoSpeak} />
+      )}
+
+      {mode === 'hands' ? null : (
         <div className="grid-2" style={{ alignItems: 'start' }}>
           <section className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>

@@ -86,7 +86,7 @@ export function SignupPage() {
 
         <h1 style={{ margin: '0 0 6px', fontSize: '1.55rem' }}>Create Account</h1>
         <p className="muted" style={{ margin: '0 0 18px' }}>
-          Accounts are stored in the local in-memory H2 database for this session.
+          Accounts are stored in the VisiGesture backend database (H2 file by default, PostgreSQL optional).
         </p>
 
         {submitError && (

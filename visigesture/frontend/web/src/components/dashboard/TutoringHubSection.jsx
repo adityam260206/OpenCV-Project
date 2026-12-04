@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { classifyStaticHandPose } from '../../utils/gestureClassifier';
+import { createRecognitionEngine } from '../../utils/recognitionEngine';
 import { createHandsDetector, drawHandLandmarks } from '../../utils/mediapipeLoader';
-import { QUIZ_QUESTIONS, SUPPORTED_SIGNS } from '../../utils/signCatalog';
+import { QUIZ_QUESTIONS, SUPPORTED_SIGNS, recognizerOf } from '../../utils/signCatalog';
 
 const PRACTICE_STABLE_FRAMES = 6;
 
@@ -37,6 +37,20 @@ export function TutoringHubSection({
   const targetRef = useRef(selectedTarget);
   const practicedRef = useRef(practicedPoses);
   const stableMatchCountRef = useRef(0);
+  const engineRef = useRef(createRecognitionEngine());
+  const recognizerHintRef = useRef('');
+
+  useEffect(() => {
+    const sign = SUPPORTED_SIGNS.find((s) => s.classifierTarget === selectedTarget);
+    const kind = sign ? recognizerOf(sign) : 'static';
+    recognizerHintRef.current =
+      kind === 'motion'
+        ? ' Motion sign: trace the letter in the air.'
+        : kind === 'two-hand'
+          ? ' Two-hand sign: keep both hands in view.'
+          : '';
+    engineRef.current.reset();
+  }, [selectedTarget]);
 
   useEffect(() => {
     if (initialTargetPose) {
@@ -100,16 +114,29 @@ export function TutoringHubSection({
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, w, h);
 
-      const landmarks = results?.multiHandLandmarks?.[0];
-      if (!landmarks) {
+      const hands = results?.multiHandLandmarks || [];
+      if (hands.length === 0) {
         stableMatchCountRef.current = 0;
+        engineRef.current.process([]);
         setLiveStatus('No hand detected — hold your hand in view.');
         return;
       }
 
-      drawHandLandmarks(ctx, landmarks, w, h);
-      const classified = classifyStaticHandPose(landmarks);
+      hands.forEach((lm) => drawHandLandmarks(ctx, lm, w, h));
+      const { frame: classified, event } = engineRef.current.process(hands);
       const target = targetRef.current;
+
+      // Motion signs (J, Z) arrive as a completed trajectory event, not per frame
+      if (event && event.sign === target) {
+        const alreadyCompleted = practicedRef.current.includes(target);
+        if (!alreadyCompleted) onAwardPracticePose(target);
+        setLiveStatus(
+          alreadyCompleted
+            ? `Matched motion "${target}" (already verified earlier).`
+            : `Verified motion sign "${target}"! +25 Demo XP awarded.`
+        );
+        return;
+      }
 
       if (classified.isKnown && classified.sign === target) {
         stableMatchCountRef.current += 1;
@@ -130,10 +157,11 @@ export function TutoringHubSection({
         }
       } else {
         stableMatchCountRef.current = 0;
+        const hint = recognizerHintRef.current;
         setLiveStatus(
           classified.isKnown
-            ? `Currently seeing "${classified.sign}" (target is "${target}").`
-            : 'Pose currently classified as Unknown.'
+            ? `Currently seeing "${classified.sign}" (target is "${target}").${hint}`
+            : `Pose currently classified as Unknown.${hint}`
         );
       }
     },
@@ -215,7 +243,7 @@ export function TutoringHubSection({
       setCheckedAnswer(false);
     } else {
       setQuizFinished(true);
-      onSaveQuizScore(score);
+      onSaveQuizScore(score, QUIZ_QUESTIONS.length);
     }
   };
 
@@ -258,7 +286,7 @@ export function TutoringHubSection({
           <section className="card">
             <h2 className="card-title">Choose a Supported Pose</h2>
             <p className="muted" style={{ fontSize: '0.88rem' }}>
-              Select one of the {SUPPORTED_SIGNS.length} classifier-supported static poses. Demo XP
+              Select one of the {SUPPORTED_SIGNS.length} supported signs (static poses, J/Z motion, two-hand HELP). Demo XP
               is awarded once per verified pose so holding a sign cannot repeat-farm points.
             </p>
 

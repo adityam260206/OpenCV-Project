@@ -115,3 +115,60 @@ export function fetchCurrentUser(token) {
     token,
   });
 }
+
+// ---- Account management ----------------------------------------------------
+
+export function updateProfile({ name, email, mobile }) {
+  return apiRequest('/users/me', { method: 'PUT', body: { name, email, mobile } });
+}
+
+export function changePassword({ currentPassword, newPassword }) {
+  return apiRequest('/users/me/password', { method: 'POST', body: { currentPassword, newPassword } });
+}
+
+export function requestPasswordReset(identifier) {
+  return apiRequest('/auth/password-reset/request', { method: 'POST', body: { identifier } });
+}
+
+export function confirmPasswordReset({ code, newPassword }) {
+  return apiRequest('/auth/password-reset/confirm', { method: 'POST', body: { code, newPassword } });
+}
+
+// ---- Persistent progress & detection history -------------------------------
+
+export function fetchProgress() {
+  return apiRequest('/progress');
+}
+
+export function recordPracticePose(pose) {
+  return apiRequest('/progress/practice', { method: 'POST', body: { pose } });
+}
+
+export function recordQuizScore(score, total) {
+  return apiRequest('/progress/quiz', { method: 'POST', body: { score, total } });
+}
+
+export function fetchDetections(limit = 30) {
+  return apiRequest(`/progress/detections?limit=${encodeURIComponent(limit)}`);
+}
+
+export function postDetection({ sign, heuristicScore, engine = 'rules', source = 'web' }) {
+  return apiRequest('/progress/detections', {
+    method: 'POST',
+    body: { sign, heuristicScore, engine, source },
+  });
+}
+
+export function clearDetections() {
+  return apiRequest('/progress/detections', { method: 'DELETE' });
+}
+
+// ---- Gloss-to-English translation -------------------------------------------
+
+export function translateGloss(tokens, context = []) {
+  return apiRequest('/translate/gloss', { method: 'POST', body: { tokens, context } });
+}
+
+export function fetchTranslationStatus() {
+  return apiRequest('/translate/status');
+}

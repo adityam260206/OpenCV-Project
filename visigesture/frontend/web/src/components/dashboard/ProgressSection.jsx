@@ -14,8 +14,8 @@ const SAMPLE_BADGES = [
   {
     id: 'badge-queue-starter',
     title: 'Queue Communicator',
-    criteria: 'Collect 3 detections in a Live Translation session.',
-    check: ({ recentDetections }) => recentDetections.length >= 3,
+    criteria: 'Collect 3 detections in Live Translation.',
+    check: ({ detectionCount }) => detectionCount >= 3,
   },
   {
     id: 'badge-quiz-ace',
@@ -25,17 +25,27 @@ const SAMPLE_BADGES = [
   },
 ];
 
-export function ProgressSection({ demoXp, practicedPoses, recentDetections, quizBestScore }) {
+export function ProgressSection({
+  demoXp,
+  practicedPoses,
+  recentDetections,
+  detectionCount = recentDetections.length,
+  quizBestScore,
+  syncState = 'synced',
+  onClearHistory,
+}) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <section className="card">
-        <span className="badge badge-amber">Local Browser Session Only</span>
+        <span className={`badge ${syncState === 'synced' ? 'badge-teal' : 'badge-amber'}`}>
+          {syncState === 'synced' ? 'Synced to your account' : syncState === 'loading' ? 'Loading…' : 'Offline — changes may not be saved'}
+        </span>
         <h2 className="card-title" style={{ marginTop: 10 }}>
           Achievements &amp; Demo Progress
         </h2>
         <p className="muted" style={{ margin: 0 }}>
-          Progress shown here is stored only in your active browser session and does not sync
-          across devices or persist on the backend.
+          XP, verified poses, best quiz score and detection history are stored on the backend
+          and follow your account across sessions and devices (including the mobile companion).
         </p>
 
         <div className="grid-3" style={{ marginTop: 16 }}>
@@ -45,9 +55,9 @@ export function ProgressSection({ demoXp, practicedPoses, recentDetections, quiz
           </div>
           <div className="notice-box">
             <strong style={{ fontSize: '1.35rem', color: 'var(--accent-indigo)' }}>
-              {recentDetections.length}
+              {detectionCount}
             </strong>
-            <div className="muted" style={{ fontSize: '0.86rem' }}>Session detections</div>
+            <div className="muted" style={{ fontSize: '0.86rem' }}>Total detections</div>
           </div>
           <div className="notice-box">
             <strong style={{ fontSize: '1.35rem', color: 'var(--accent-amber)' }}>
@@ -61,20 +71,19 @@ export function ProgressSection({ demoXp, practicedPoses, recentDetections, quiz
       <section className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
           <h3 className="card-title" style={{ margin: 0 }}>
-            Example Milestone Badges
+            Milestone Badges
           </h3>
-          <span className="badge">Sample Demo Badges</span>
         </div>
 
         <div className="grid-2">
           {SAMPLE_BADGES.map((badge) => {
-            const unlocked = badge.check({ practicedPoses, recentDetections, quizBestScore });
+            const unlocked = badge.check({ practicedPoses, recentDetections, detectionCount, quizBestScore });
             return (
               <article key={badge.id} className="notice-box">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <strong>{badge.title}</strong>
                   <span className={`badge ${unlocked ? 'badge-teal' : ''}`}>
-                    {unlocked ? 'Unlocked (Session)' : 'Example Locked'}
+                    {unlocked ? 'Unlocked' : 'Locked'}
                   </span>
                 </div>
                 <p className="muted" style={{ margin: '6px 0 0', fontSize: '0.86rem' }}>
@@ -84,6 +93,31 @@ export function ProgressSection({ demoXp, practicedPoses, recentDetections, quiz
             );
           })}
         </div>
+      </section>
+
+      <section className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          <h3 className="card-title" style={{ margin: 0 }}>
+            Detection History
+          </h3>
+          {onClearHistory && recentDetections.length > 0 && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onClearHistory}>
+              Clear History
+            </button>
+          )}
+        </div>
+        {recentDetections.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>No detections yet.</p>
+        ) : (
+          <ul className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: '0.88rem' }}>
+            {recentDetections.slice(0, 30).map((entry) => (
+              <li key={entry.id}>
+                <strong style={{ color: 'var(--text-primary)' }}>{entry.sign}</strong> — score{' '}
+                {entry.heuristicScore.toFixed(2)} via {entry.engine || 'rules'} ({entry.timestamp})
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

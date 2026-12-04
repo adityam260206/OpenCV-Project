@@ -38,7 +38,7 @@ function loadScriptOnce(src) {
   return promise;
 }
 
-export async function createHandsDetector(onResults) {
+export async function createHandsDetector(onResults, { maxNumHands = 2 } = {}) {
   await loadScriptOnce(`${HANDS_CDN_BASE}/hands.js`);
   if (typeof window.Hands !== 'function') {
     throw new Error('MediaPipe Hands constructor was not found after loading CDN script.');
@@ -49,7 +49,7 @@ export async function createHandsDetector(onResults) {
   });
 
   hands.setOptions({
-    maxNumHands: 1,
+    maxNumHands,
     modelComplexity: 1,
     minDetectionConfidence: 0.65,
     minTrackingConfidence: 0.6,

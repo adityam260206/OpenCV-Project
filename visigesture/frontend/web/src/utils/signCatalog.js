@@ -1,7 +1,9 @@
 /**
  * Sign catalog for VisiGesture web reference, practice, and quiz modules.
- * classifierSupported strictly reflects whether gestureClassifier.js has an
- * explicit static-landmark rule for the sign.
+ * classifierSupported strictly reflects whether a built-in recognizer handles the sign:
+ * recognizer = 'static' (gestureClassifier.js), 'motion' (motionClassifier.js, J/Z)
+ * or 'two-hand' (twoHandClassifier.js, HELP). Entries without `recognizer` are static.
+ * Unsupported signs can still be added with the in-browser Model Lab (trainable MLP/LSTM).
  */
 
 export const ASL_ALPHABET = [
@@ -64,18 +66,20 @@ export const ASL_ALPHABET = [
     name: 'G',
     category: 'alphabet',
     description: 'Index finger and thumb extend horizontally to the side in a parallel pinch orientation.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Not supported by current static rules (depends on horizontal wrist rotation).',
+    classifierSupported: true,
+    classifierTarget: 'G',
+    recognizer: 'static',
+    limitationNote: 'Static rule: index must point clearly sideways (rotate your hand).',
   },
   {
     id: 'asl-h',
     name: 'H',
     category: 'alphabet',
     description: 'Index and middle fingers extend together sideways while ring and pinky stay curled.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Not supported by current static rules (shares 2D profile with V/U depending on rotation).',
+    classifierSupported: true,
+    classifierTarget: 'H',
+    recognizer: 'static',
+    limitationNote: 'Static rule: index and middle together, pointing sideways.',
   },
   {
     id: 'asl-i',
@@ -91,18 +95,20 @@ export const ASL_ALPHABET = [
     name: 'J',
     category: 'alphabet',
     description: 'Pinky extends and traces a J curve downward and inward in the air.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Motion-based sign: J cannot be recognized from a single static frame.',
+    classifierSupported: true,
+    classifierTarget: 'J',
+    recognizer: 'motion',
+    limitationNote: 'Motion recognizer: hold the I handshape and trace the J within about 1.5 seconds.',
   },
   {
     id: 'asl-k',
     name: 'K',
     category: 'alphabet',
     description: 'Index and middle fingers form a V with the thumb resting against the base of the middle finger.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Not supported by current static rules (thumb-middle depth overlaps V in 2D view).',
+    classifierSupported: true,
+    classifierTarget: 'K',
+    recognizer: 'static',
+    limitationNote: 'Static rule: thumb tip must sit between the raised index and middle fingers.',
   },
   {
     id: 'asl-l',
@@ -145,27 +151,30 @@ export const ASL_ALPHABET = [
     name: 'P',
     category: 'alphabet',
     description: 'Like K tilted downward, with index pointing forward and middle pointing down.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Not supported by current static rules (downward orientation ambiguity).',
+    classifierSupported: true,
+    classifierTarget: 'P',
+    recognizer: 'static',
+    limitationNote: 'Static rule: K-shape rotated so the fingers point down.',
   },
   {
     id: 'asl-q',
     name: 'Q',
     category: 'alphabet',
     description: 'Like G tilted downward with thumb and index pointing toward the floor.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Not supported by current static rules.',
+    classifierSupported: true,
+    classifierTarget: 'Q',
+    recognizer: 'static',
+    limitationNote: 'Static rule: G-shape rotated so index and thumb point down.',
   },
   {
     id: 'asl-r',
     name: 'R',
     category: 'alphabet',
     description: 'Index and middle fingers cross each other upright while ring and pinky curl.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Not supported by current static rules (finger crossing depth).',
+    classifierSupported: true,
+    classifierTarget: 'R',
+    recognizer: 'static',
+    limitationNote: 'Static rule: crossed fingers must be visible from the camera side.',
   },
   {
     id: 'asl-s',
@@ -190,9 +199,10 @@ export const ASL_ALPHABET = [
     name: 'U',
     category: 'alphabet',
     description: 'Index and middle fingers extend straight up pressed tightly together.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Not supported by current static rules (narrow gap threshold overlaps V).',
+    classifierSupported: true,
+    classifierTarget: 'U',
+    recognizer: 'static',
+    limitationNote: 'Static rule: keep index and middle touching (spread fingers read as V).',
   },
   {
     id: 'asl-v',
@@ -217,9 +227,10 @@ export const ASL_ALPHABET = [
     name: 'X',
     category: 'alphabet',
     description: 'Index finger bends into a hook while middle, ring, and pinky stay curled.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Not supported by current static rules.',
+    classifierSupported: true,
+    classifierTarget: 'X',
+    recognizer: 'static',
+    limitationNote: 'Static rule: raise the index knuckle and hook the fingertip down.',
   },
   {
     id: 'asl-y',
@@ -235,9 +246,10 @@ export const ASL_ALPHABET = [
     name: 'Z',
     category: 'alphabet',
     description: 'Index finger extends and draws a Z pattern across the air.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Motion-based sign: Z cannot be recognized from a single static frame.',
+    classifierSupported: true,
+    classifierTarget: 'Z',
+    recognizer: 'motion',
+    limitationNote: 'Motion recognizer: index-only handshape, draw the Z (two direction changes) while moving down.',
   },
 ];
 
@@ -292,9 +304,10 @@ export const ASL_COMMON_WORDS = [
     name: 'HELP',
     category: 'word',
     description: 'Thumbs-up fist resting on an open upward palm, both lifting upward together.',
-    classifierSupported: false,
-    classifierTarget: null,
-    limitationNote: 'Two-handed moving sign; reference only.',
+    classifierSupported: true,
+    classifierTarget: 'HELP',
+    recognizer: 'two-hand',
+    limitationNote: 'Two-hand rule: fist resting on the open palm (held position; the upward lift is not required).',
   },
   {
     id: 'word-water',
@@ -320,6 +333,9 @@ export const ALL_SIGNS = [...ASL_ALPHABET, ...ASL_COMMON_WORDS];
 
 export const SUPPORTED_SIGNS = ALL_SIGNS.filter((item) => item.classifierSupported);
 
+/** Signs the Tutoring Hub can verify frame-by-frame or by motion/two-hand events. */
+export const recognizerOf = (sign) => sign.recognizer || 'static';
+
 export const QUIZ_QUESTIONS = [
   {
     id: 'q1',
@@ -331,7 +347,7 @@ export const QUIZ_QUESTIONS = [
       'J and Z are only used in spoken audio, not ASL fingerspelling.',
     ],
     correctIndex: 0,
-    explanation: 'Both J (pinky curve) and Z (index zig-zag) are motion-based letters, so single-frame static landmark rules cannot distinguish them.',
+    explanation: 'Both J (pinky curve) and Z (index zig-zag) are motion-based letters. VisiGesture handles them with a separate motion tracker that follows the fingertip path over ~1.5 seconds, not with single-frame rules.',
   },
   {
     id: 'q2',
@@ -379,6 +395,6 @@ export const QUIZ_QUESTIONS = [
       'A stored biometric score saved in the database.',
     ],
     correctIndex: 1,
-    explanation: 'VisiGesture uses transparent geometric thresholds on MediaPipe landmarks; its heuristic score is not a trained model probability.',
+    explanation: 'The built-in rule engine uses transparent geometric thresholds on MediaPipe landmarks; its heuristic score is not a trained model probability. Only models you train in the Model Lab output softmax confidences, and those are calibrated only on your own recordings.',
   },
 ];

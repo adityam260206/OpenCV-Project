@@ -15,12 +15,20 @@ export const SUPPORTED_POSE_LABELS = [
   'C',
   'D',
   'F',
+  'G',
+  'H',
   'I',
+  'K',
   'L',
   'O',
+  'P',
+  'Q',
+  'R',
   'S',
+  'U',
   'V',
   'W',
+  'X',
   'Y',
   'HELLO',
   'I LOVE YOU',
@@ -116,6 +124,26 @@ function getThumbState(landmarks, palmSize) {
   };
 }
 
+function direction(from, to) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  return { dx: dx / len, dy: dy / len };
+}
+
+function isHorizontal(dir) {
+  return Math.abs(dir.dx) > 0.8 && Math.abs(dir.dy) < 0.5;
+}
+
+// Image y grows downward, so "pointing down" means a positive dy
+function isPointingDown(dir) {
+  return dir.dy > 0.75;
+}
+
+function knownResult(sign, heuristicScore, matchedRule, description) {
+  return { sign, isKnown: true, heuristicScore, matchedRule, description };
+}
+
 function unknownResult(reason = 'Pose did not match any supported static rule.') {
   return {
     sign: 'Unknown',
@@ -155,6 +183,66 @@ export function classifyStaticHandPose(landmarks) {
   const thumbToMiddleTip = dist2D(thumbTip, middleTip) / palmSize;
   const indexToMiddleTip = dist2D(indexTip, middleTip) / palmSize;
   const middleToRingTip = dist2D(middleTip, ringTip) / palmSize;
+
+  // ---- v0.2 orientation-aware rules (G, H, P, Q, K, R, U, X) -------------------
+  const indexDir = direction(landmarks[LM.INDEX_MCP], indexTip);
+  const middleDir = direction(landmarks[LM.MIDDLE_MCP], middleTip);
+  const thumbDir = direction(landmarks[LM.THUMB_MCP], thumbTip);
+  const othersCurled = ring.curled && pinky.curled;
+
+  // P / Q: hand rotated so the index points down toward the floor
+  if (index.extended && isPointingDown(indexDir) && othersCurled) {
+    if (middle.extended && isPointingDown(middleDir)) {
+      return knownResult('P', 0.72, 'index_middle_point_down_p',
+        'K-shape rotated downward: index and middle point toward the floor.');
+    }
+    if (middle.curled && isPointingDown(thumbDir)) {
+      return knownResult('Q', 0.72, 'index_thumb_point_down_q',
+        'G-shape rotated downward: index and thumb point toward the floor.');
+    }
+  }
+
+  // H / G: fingers held horizontally (sideways)
+  if (index.extended && isHorizontal(indexDir) && othersCurled) {
+    if (middle.extended && isHorizontal(middleDir)) {
+      return knownResult('H', 0.74, 'index_middle_horizontal_h',
+        'Index and middle fingers extended together, pointing sideways.');
+    }
+    if (middle.curled) {
+      return knownResult('G', 0.74, 'index_horizontal_g',
+        'Index finger points sideways with the thumb parallel; other fingers curled.');
+    }
+  }
+
+  // K / R / U: index + middle up, ring + pinky curled (V is handled further below)
+  if (index.extended && middle.extended && othersCurled) {
+    const thumbToMiddlePip = dist2D(thumbTip, landmarks[LM.MIDDLE_PIP]) / palmSize;
+    if (thumbToMiddlePip < 0.45 && thumbTip.y < landmarks[LM.INDEX_MCP].y) {
+      return knownResult('K', 0.72, 'thumb_between_index_middle_k',
+        'Index and middle up with the thumb tip resting between them.');
+    }
+    const baseOrder = Math.sign(landmarks[LM.INDEX_MCP].x - landmarks[LM.MIDDLE_MCP].x);
+    const tipOrder = Math.sign(indexTip.x - middleTip.x);
+    if (baseOrder !== 0 && tipOrder !== 0 && baseOrder !== tipOrder) {
+      return knownResult('R', 0.74, 'index_middle_crossed_r',
+        'Index and middle fingers extended and crossed over each other.');
+    }
+    if (indexToMiddleTip < 0.28 && !thumb.extendedOut) {
+      return knownResult('U', 0.78, 'index_middle_together_u',
+        'Index and middle fingers extended upward and held together.');
+    }
+  }
+
+  // X: index raised at the knuckles but hooked at the tip (tip drops below the DIP joint),
+  // other fingers curled. Checked before the A/S fist rules because a hook reads as "curled".
+  const indexMcpY = landmarks[LM.INDEX_MCP].y;
+  const indexPipRise = (indexMcpY - landmarks[LM.INDEX_PIP].y) / palmSize;
+  const indexDipRise = (indexMcpY - landmarks[LM.INDEX_DIP].y) / palmSize;
+  if (!index.extended && middle.curled && othersCurled && !thumb.extendedOut
+      && indexPipRise > 0.4 && indexDipRise > 0.45 && indexTip.y > landmarks[LM.INDEX_DIP].y) {
+    return knownResult('X', 0.7, 'index_hooked_x',
+      'Index finger bent into a hook while the other fingers stay closed.');
+  }
 
   // 1. Pinch + 3 extended fingers => F
   if (thumbToIndexTip < 0.38 && !index.extended && middle.extended && ring.extended && pinky.extended) {
@@ -323,6 +411,30 @@ export function classifyStaticHandPose(landmarks) {
   }
 
   return unknownResult('Hand pose did not confidently satisfy any static rule.');
+}
+
+/**
+ * Coarse finger-state summary reused by the motion (J/Z) and two-hand (HELP) recognizers.
+ * Returns null when the landmark set is unusable.
+ */
+export function describeHandShape(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 21) return null;
+  const palmSize = dist2D(landmarks[LM.WRIST], landmarks[LM.MIDDLE_MCP]);
+  if (!Number.isFinite(palmSize) || palmSize < 0.02) return null;
+  const index = getFingerState(landmarks, LM.INDEX_MCP, LM.INDEX_PIP, LM.INDEX_DIP, LM.INDEX_TIP, palmSize);
+  const middle = getFingerState(landmarks, LM.MIDDLE_MCP, LM.MIDDLE_PIP, LM.MIDDLE_DIP, LM.MIDDLE_TIP, palmSize);
+  const ring = getFingerState(landmarks, LM.RING_MCP, LM.RING_PIP, LM.RING_DIP, LM.RING_TIP, palmSize);
+  const pinky = getFingerState(landmarks, LM.PINKY_MCP, LM.PINKY_PIP, LM.PINKY_DIP, LM.PINKY_TIP, palmSize);
+  const thumb = getThumbState(landmarks, palmSize);
+  const nonPinkyCurled = !index.extended && !middle.extended && !ring.extended;
+  return {
+    palmSize,
+    isFist: !index.extended && !middle.extended && !ring.extended && !pinky.extended,
+    isFlat: index.extended && middle.extended && ring.extended && pinky.extended,
+    isPinkyOnly: pinky.extended && nonPinkyCurled,
+    isIndexOnly: index.extended && !middle.extended && !ring.extended && !pinky.extended,
+    thumbOut: thumb.extendedOut,
+  };
 }
 
 /**

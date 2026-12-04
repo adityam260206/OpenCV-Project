@@ -1,5 +1,7 @@
 # VisiGesture
 
+> **v0.2.0:** persistent database (H2 file / PostgreSQL), synced progress, password reset, 22 static + J/Z motion + two-hand HELP recognition, an in-browser trainable MLP/LSTM Model Lab, two-way conversation (speech-to-text + LLM gloss-to-English), and mobile sign-in. See [CHANGELOG_v0.2.md](CHANGELOG_v0.2.md).
+
 An accessibility-focused sign-language learning and static hand-pose experimentation demo consisting of:
 
 1. **Web App (`frontend/web`)** — React + Vite + React Router application with landing page, JWT authentication, protected dashboard, MediaPipe Hands & Face Mesh browser demos, rule-based static pose classifier, Web Speech Synthesis queue, Sign Reference catalog, Tutoring Hub (practice & quiz), and local theme/auto-speech settings.

@@ -46,8 +46,9 @@ export function LandingPage() {
               Explore sign language interactively in your browser.
             </h1>
             <p className="hero-lead">
-              VisiGesture helps learners browse ASL signs, test a static webcam hand-pose
-              classifier, build a spoken text queue, and practice with interactive quizzes.
+              VisiGesture turns webcam hand landmarks into text and speech, captions spoken
+              replies for two-way conversation, and lets you practise, quiz yourself and even
+              train your own sign model, all with camera processing kept in your browser.
             </p>
 
             <div className="hero-actions">
@@ -60,10 +61,11 @@ export function LandingPage() {
             </div>
 
             <div className="notice-box notice-warning" role="note">
-              <strong>Experimental Demo Notice:</strong> Recognition uses a browser-side
-              rule-based classifier for {SUPPORTED_SIGNS.length} selected static hand poses.
-              It is not a trained neural translator and is not suitable for medical,
-              emergency, security, or safety-critical communication.
+              <strong>Prototype Notice:</strong> Built-in recognition covers{' '}
+              {SUPPORTED_SIGNS.length} signs with transparent geometric rules (static poses, J/Z
+              motion and two-hand HELP); you can add more with your own trained model. It has not
+              been validated across signers and is not suitable for medical, emergency, legal,
+              security, or safety-critical communication.
             </div>
           </div>
 
@@ -109,8 +111,8 @@ export function LandingPage() {
                 Web Camera Demo
               </h3>
               <p className="muted" style={{ margin: 0 }}>
-                Start and stop your webcam on demand, inspect 21 hand landmarks, and test
-                static rule matching with stability cooldowns.
+                Track one or two hands (21 landmarks each), recognize static, motion and
+                two-hand signs, and stabilize them before they reach the queue.
               </p>
             </article>
 
@@ -121,7 +123,7 @@ export function LandingPage() {
               </h3>
               <p className="muted" style={{ margin: 0 }}>
                 Browse the full ASL A–Z alphabet and common words with clear flags showing
-                which static poses the classifier supports.
+                which signs the built-in recognizers support.
               </p>
             </article>
 
@@ -164,8 +166,8 @@ export function LandingPage() {
                 Create a Local Account
               </h3>
               <p className="muted" style={{ margin: 0 }}>
-                Register with BCrypt-hashed credentials and JWT session authentication on the
-                local Spring Boot + H2 backend.
+                Register with BCrypt-hashed credentials and JWT authentication. Progress and
+                history persist in the Spring Boot backend (H2 file or PostgreSQL).
               </p>
             </article>
 
@@ -176,7 +178,7 @@ export function LandingPage() {
               </h3>
               <p className="muted" style={{ margin: 0 }}>
                 Camera frames stay in your browser. MediaPipe extracts hand landmarks locally
-                and passes them to our documented rule classifier.
+                and passes them to our documented rules or to a model you trained yourself.
               </p>
             </article>
 
@@ -186,8 +188,8 @@ export function LandingPage() {
                 Queue, Speak &amp; Practice
               </h3>
               <p className="muted" style={{ margin: 0 }}>
-                Steady poses append to your text queue for optional speech playback, or earn
-                local demo XP inside the Tutoring Hub.
+                Recognized signs become an English sentence that is spoken aloud; replies are
+                captioned with speech-to-text. Practice earns XP synced to your account.
               </p>
             </article>
           </div>

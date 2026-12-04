@@ -114,11 +114,9 @@ export function LoginPage() {
         </form>
 
         <div className="auth-footer">
-          <div className="notice-box" style={{ fontSize: '0.84rem' }}>
-            <strong>Password Reset Unavailable:</strong> Self-service &ldquo;Forgot password&rdquo;
-            email recovery is not configured in this local H2 demo. If the backend restarted,
-            please register a fresh account.
-          </div>
+          <Link to="/forgot-password" className="inline-link">
+            Forgot your password?
+          </Link>
           <span>
             Need an account?{' '}
             <Link to="/signup" className="inline-link">

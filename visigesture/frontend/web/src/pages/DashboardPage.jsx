@@ -1,8 +1,17 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import {
+  clearDetections,
+  fetchDetections,
+  fetchProgress,
+  postDetection,
+  recordPracticePose,
+  recordQuizScore,
+} from '../api';
 import { BrandMark } from '../components/BrandMark';
 import { ExperimentalDemosSection } from '../components/dashboard/ExperimentalDemosSection';
 import { LiveTranslationSection } from '../components/dashboard/LiveTranslationSection';
+import { ModelLabSection } from '../components/dashboard/ModelLabSection';
 import { OverviewSection } from '../components/dashboard/OverviewSection';
 import { ProfileSection } from '../components/dashboard/ProfileSection';
 import { ProgressSection } from '../components/dashboard/ProgressSection';
@@ -16,11 +25,29 @@ const NAV_ITEMS = [
   { id: 'live', label: 'Live Translation' },
   { id: 'reference', label: 'Sign Reference' },
   { id: 'tutoring', label: 'Tutoring Hub' },
+  { id: 'lab', label: 'Model Lab (Train AI)' },
   { id: 'progress', label: 'Achievements / Progress' },
   { id: 'profile', label: 'Profile' },
   { id: 'settings', label: 'Settings' },
   { id: 'demos', label: 'Simulated Demos' },
 ];
+
+/** Maps a server DetectionResponse to the shape the dashboard widgets display. */
+function toDetectionEntry(d) {
+  return {
+    id: String(d.id),
+    sign: d.sign,
+    heuristicScore: d.heuristicScore,
+    engine: d.engine,
+    timestamp: new Date(d.createdAt).toLocaleString(),
+  };
+}
+
+const SYNC_LABELS = {
+  loading: 'Loading progress…',
+  synced: 'Progress synced',
+  offline: 'Sync failed — backend unreachable',
+};
 
 export function DashboardPage() {
   const { user, logout } = useAuth();
@@ -29,12 +56,36 @@ export function DashboardPage() {
   const [activeSection, setActiveSection] = useState('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Session-only learning & detection state
+  // Learning & detection state, persisted on the backend (GET/POST /progress/*)
   const [recentDetections, setRecentDetections] = useState([]);
   const [practicedPoses, setPracticedPoses] = useState([]);
   const [demoXp, setDemoXp] = useState(0);
   const [quizBestScore, setQuizBestScore] = useState(null);
+  const [detectionCount, setDetectionCount] = useState(0);
+  const [syncState, setSyncState] = useState('loading'); // 'loading' | 'synced' | 'offline'
   const [practiceTarget, setPracticeTarget] = useState(null);
+
+  const applyProgress = useCallback((progress) => {
+    setDemoXp(progress.demoXp);
+    setPracticedPoses(progress.practicedPoses || []);
+    setQuizBestScore(progress.quizBestScore ?? null);
+    setDetectionCount(progress.detectionCount ?? 0);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchProgress(), fetchDetections(30)])
+      .then(([progress, detections]) => {
+        if (!active) return;
+        applyProgress(progress);
+        setRecentDetections(detections.map(toDetectionEntry));
+        setSyncState('synced');
+      })
+      .catch(() => active && setSyncState('offline'));
+    return () => {
+      active = false;
+    };
+  }, [applyProgress]);
 
   const handleSelectSection = (sectionId) => {
     setActiveSection(sectionId);
@@ -43,9 +94,23 @@ export function DashboardPage() {
 
   const handleRecordDetection = useCallback((entry) => {
     setRecentDetections((prev) => [entry, ...prev].slice(0, 30));
+    setDetectionCount((count) => count + 1);
+    postDetection({ sign: entry.sign, heuristicScore: entry.heuristicScore, engine: entry.engine || 'rules' })
+      .then(() => setSyncState('synced'))
+      .catch(() => setSyncState('offline'));
+  }, []);
+
+  const handleClearHistory = useCallback(() => {
+    clearDetections()
+      .then(() => {
+        setRecentDetections([]);
+        setDetectionCount(0);
+      })
+      .catch(() => setSyncState('offline'));
   }, []);
 
   const handleAwardPracticePose = useCallback((poseName) => {
+    // Optimistic local update; the server is the source of truth for XP (25 per new pose).
     setPracticedPoses((prev) => {
       if (prev.includes(poseName)) {
         return prev;
@@ -53,11 +118,23 @@ export function DashboardPage() {
       setDemoXp((xp) => xp + 25);
       return [...prev, poseName];
     });
-  }, []);
+    recordPracticePose(poseName)
+      .then((progress) => {
+        applyProgress(progress);
+        setSyncState('synced');
+      })
+      .catch(() => setSyncState('offline'));
+  }, [applyProgress]);
 
-  const handleSaveQuizScore = useCallback((scoreValue) => {
+  const handleSaveQuizScore = useCallback((scoreValue, totalQuestions) => {
     setQuizBestScore((prev) => (prev === null ? scoreValue : Math.max(prev, scoreValue)));
-  }, []);
+    recordQuizScore(scoreValue, totalQuestions)
+      .then((progress) => {
+        applyProgress(progress);
+        setSyncState('synced');
+      })
+      .catch(() => setSyncState('offline'));
+  }, [applyProgress]);
 
   const handlePracticeFromReference = (poseTarget) => {
     setPracticeTarget(poseTarget);
@@ -100,8 +177,13 @@ export function DashboardPage() {
         </nav>
 
         <div className="notice-box" style={{ marginTop: 'auto', fontSize: '0.82rem' }}>
-          <strong>Demo Scope:</strong> Browser-side static pose heuristics only. Not for clinical
-          or emergency use.
+          <span className={`badge ${syncState === 'synced' ? 'badge-teal' : syncState === 'offline' ? 'badge-red' : ''}`}>
+            {SYNC_LABELS[syncState]}
+          </span>
+          <p style={{ margin: '8px 0 0' }}>
+            <strong>Prototype scope:</strong> camera processing stays in your browser. Not for
+            clinical, legal or emergency communication.
+          </p>
         </div>
       </aside>
 
@@ -175,9 +257,14 @@ export function DashboardPage() {
               demoXp={demoXp}
               practicedPoses={practicedPoses}
               recentDetections={recentDetections}
+              detectionCount={detectionCount}
               quizBestScore={quizBestScore}
+              syncState={syncState}
+              onClearHistory={handleClearHistory}
             />
           )}
+
+          {activeSection === 'lab' && <ModelLabSection />}
 
           {activeSection === 'profile' && <ProfileSection user={user} onLogout={handleLogout} />}
 

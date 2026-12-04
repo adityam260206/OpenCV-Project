@@ -7,7 +7,6 @@ import com.visigesture.api.dto.UserResponse;
 import com.visigesture.api.exception.ApiException;
 import com.visigesture.api.model.AppUser;
 import com.visigesture.api.repository.AppUserRepository;
-import java.util.Locale;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,15 +36,8 @@ public class AuthService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Passwords do not match.");
         }
 
-        String normalizedEmail = normalizeEmail(request.email());
-        String normalizedMobile = normalizeMobile(request.mobile());
-
-        if (normalizedMobile.replace("+", "").length() < 7 || normalizedMobile.replace("+", "").length() > 15) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "Mobile number must contain between 7 and 15 digits."
-            );
-        }
+        String normalizedEmail = Identifiers.normalizeEmail(request.email());
+        String normalizedMobile = Identifiers.requireValidMobile(request.mobile());
 
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ApiException(HttpStatus.CONFLICT, "An account with this email already exists.");
@@ -69,8 +61,8 @@ public class AuthService {
     public AuthResponse login(LoginRequest request) {
         String identifier = request.identifier().trim();
         Optional<AppUser> userOpt = identifier.contains("@")
-                ? userRepository.findByEmailIgnoreCase(normalizeEmail(identifier))
-                : userRepository.findByMobile(normalizeMobile(identifier));
+                ? userRepository.findByEmailIgnoreCase(Identifiers.normalizeEmail(identifier))
+                : userRepository.findByMobile(Identifiers.normalizeMobile(identifier));
 
         AppUser user = userOpt
                 .filter(u -> passwordEncoder.matches(request.password(), u.getPasswordHash()))
@@ -89,16 +81,8 @@ public class AuthService {
         return UserResponse.from(user);
     }
 
-    private AuthResponse buildAuthResponse(AppUser user) {
+    AuthResponse buildAuthResponse(AppUser user) {
         String token = jwtService.generateToken(user);
         return new AuthResponse(token, "Bearer", jwtService.getExpirationMs(), UserResponse.from(user));
-    }
-
-    private String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private String normalizeMobile(String mobile) {
-        return mobile.trim().replaceAll("[\\s\\-()]", "");
     }
 }

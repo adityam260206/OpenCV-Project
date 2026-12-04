@@ -47,22 +47,22 @@ export function OverviewSection({
 
       <div className="grid-3">
         <article className="card">
-          <span className="badge badge-amber">Local Demo Progress</span>
+          <span className="badge badge-teal">Synced Progress</span>
           <h3 className="card-title" style={{ marginTop: 10 }}>
             {demoXp} Demo XP
           </h3>
           <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
-            Stored only in this browser session ({practicedPoses.length} poses verified in practice).
+            Saved to your account ({practicedPoses.length} signs verified in practice).
           </p>
         </article>
 
         <article className="card">
-          <span className="badge badge-indigo">Static Rule Scope</span>
+          <span className="badge badge-indigo">Built-in Recognizers</span>
           <h3 className="card-title" style={{ marginTop: 10 }}>
-            {SUPPORTED_SIGNS.length} Supported Poses
+            {SUPPORTED_SIGNS.length} Supported Signs
           </h3>
           <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
-            Rule-based single-frame classifier. Motion letters (J, Z) are reference-only.
+            Static rules, J/Z motion tracking and two-hand HELP. Add E, M, N, T or words in the Model Lab.
           </p>
         </article>
 
@@ -82,13 +82,13 @@ export function OverviewSection({
           <h3 id="recent-detections-title" className="card-title" style={{ margin: 0 }}>
             Recent Session Detections
           </h3>
-          <span className="badge">Current Browser Session</span>
+          <span className="badge">Latest from your account</span>
         </div>
 
         {recentDetections.length === 0 ? (
           <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>
-            No signs queued yet in this session. Open <strong>Live Translation</strong> and enable
-            your camera to experiment with static pose detection.
+            No signs queued yet. Open <strong>Live Translation</strong> and enable your camera to
+            start recognizing signs.
           </p>
         ) : (
           <ul style={{ margin: '12px 0 0', paddingLeft: 18 }}>
