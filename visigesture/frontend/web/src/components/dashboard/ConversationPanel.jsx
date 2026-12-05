@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchTranslationStatus, translateGloss } from '../../api';
+import { isSpeechSupported, speakText } from '../../utils/speech';
 import {
-  createSpeechRecognizer,
-  isSpeechRecognitionSupported,
-  isSpeechSupported,
-  speakText,
-} from '../../utils/speech';
+  createListener,
+  describeSttError,
+  isBrowserServiceError,
+  isBrowserSttAvailable,
+  isWhisperSttAvailable,
+} from '../../utils/speechToText';
 
 const CONTEXT_TURNS = 4;
 
@@ -22,6 +24,8 @@ export function ConversationPanel({ queue, onClearQueue, autoSpeak }) {
   const [interim, setInterim] = useState('');
   const [notice, setNotice] = useState('');
   const [llmEnabled, setLlmEnabled] = useState(null);
+  const [sttEngine, setSttEngine] = useState(() => (isBrowserSttAvailable() ? 'browser' : 'whisper'));
+  const [sttStatus, setSttStatus] = useState('idle');
   const recognizerRef = useRef(null);
   const logEndRef = useRef(null);
 
@@ -63,37 +67,61 @@ export function ConversationPanel({ queue, onClearQueue, autoSpeak }) {
     }
   };
 
+  const startListening = async (engine) => {
+    let switchToWhisper = false;
+    const listener = createListener(engine, {
+      onInterim: setInterim,
+      onFinal: (text) => {
+        setInterim('');
+        addTurn({ speaker: 'hearing', text, engine: engine === 'whisper' ? 'whisper (local)' : 'speech-to-text' });
+      },
+      onStatus: (s) => setSttStatus(s),
+      onError: (code) => {
+        if (engine === 'browser' && isBrowserServiceError(code) && isWhisperSttAvailable()) {
+          switchToWhisper = true;
+          setSttEngine('whisper');
+          setNotice('Browser speech service is unavailable here, so switched to offline Whisper. Press Listen again, speak, then press Stop.');
+          return;
+        }
+        setNotice(describeSttError(code));
+      },
+      onEnd: () => {
+        setListening(false);
+        setInterim('');
+        if (switchToWhisper) setSttStatus('idle');
+      },
+    });
+    if (!listener) {
+      setNotice('This browser has no microphone recording support.');
+      return;
+    }
+    recognizerRef.current = listener;
+    setListening(true);
+    try {
+      await listener.start();
+    } catch (err) {
+      setListening(false);
+      setInterim('');
+      setNotice(describeSttError(err?.name || err?.message || 'start-failed'));
+    }
+  };
+
   const handleListen = () => {
     setNotice('');
     if (listening) {
       recognizerRef.current?.stop();
       return;
     }
-    const recognizer = createSpeechRecognizer({
-      onInterim: setInterim,
-      onFinal: (text) => {
-        setInterim('');
-        if (text) addTurn({ speaker: 'hearing', text, engine: 'speech-to-text' });
-      },
-      onError: (code) =>
-        setNotice(
-          code === 'not-allowed'
-            ? 'Microphone permission was denied.'
-            : `Speech recognition stopped (${code}).`
-        ),
-      onEnd: () => {
-        setListening(false);
-        setInterim('');
-      },
-    });
-    if (!recognizer) {
-      setNotice('Speech-to-text is not supported in this browser (try Chrome or Edge).');
-      return;
-    }
-    recognizerRef.current = recognizer;
-    setListening(true);
-    recognizer.start();
+    startListening(sttEngine);
   };
+
+  const statusText = sttStatus.startsWith('loading-model')
+    ? `Downloading Whisper model… ${sttStatus.split(':')[1] || 0}%`
+    : sttStatus === 'transcribing'
+      ? 'Transcribing locally…'
+      : sttStatus === 'recording'
+        ? 'Recording… press Stop when finished.'
+        : '';
 
   const lastHearing = [...turns].reverse().find((t) => t.speaker === 'hearing');
 
@@ -128,11 +156,24 @@ export function ConversationPanel({ queue, onClearQueue, autoSpeak }) {
           type="button"
           className={`btn btn-sm ${listening ? 'btn-danger' : 'btn-secondary'}`}
           onClick={handleListen}
-          disabled={!isSpeechRecognitionSupported() && !listening}
+          disabled={sttStatus === 'transcribing'}
           aria-pressed={listening}
         >
           {listening ? 'Stop Listening' : 'Listen to Reply (Speech-to-Text)'}
         </button>
+        <label className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem' }}>
+          Engine
+          <select
+            value={sttEngine}
+            onChange={(e) => setSttEngine(e.target.value)}
+            disabled={listening}
+            aria-label="Speech-to-text engine"
+          >
+            <option value="browser" disabled={!isBrowserSttAvailable()}>Browser (online)</option>
+            <option value="whisper" disabled={!isWhisperSttAvailable()}>Whisper (offline, local)</option>
+          </select>
+        </label>
+        {statusText && <span className="badge badge-teal">{statusText}</span>}
         {turns.length > 0 && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTurns([])}>
             Clear Conversation
@@ -167,8 +208,8 @@ export function ConversationPanel({ queue, onClearQueue, autoSpeak }) {
 
       <p className="muted" style={{ margin: '10px 0 0', fontSize: '0.8rem' }}>
         Sign recognition stays in your browser; only the recognized gloss labels (and the last few
-        text turns, for context) are sent to the backend. Speech-to-text uses your browser&apos;s
-        speech service, which in Chrome/Edge processes audio online.
+        text turns, for context) are sent to the backend. The Browser speech engine processes audio
+        online (Chrome/Edge); the Whisper engine runs fully in your browser after a one-time model download.
       </p>
     </section>
   );
